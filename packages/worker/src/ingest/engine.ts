@@ -33,6 +33,8 @@ export interface IngestOptions {
   sourceFilter?: string[];
 }
 
+const ARTIFACT_EXCERPT_CHARS = 8_000;
+
 function makeRunId(): string {
   return `run_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 }
@@ -82,7 +84,8 @@ async function ingestSourceTarget(
     return 0;
   }
   const artifactId = await sha256Hex(`${runId}|${source.source_id}|${target.id ?? ''}|${fetched.url}|${fetched.fetchedAt}`);
-  const truncated = fetched.bodyText.length > 100_000;
+  // Artefacts are debug evidence only; storing 100 KB bodies per fetch filled the D1 size cap.
+  const truncated = fetched.bodyText.length > ARTIFACT_EXCERPT_CHARS;
   await insertFetchArtifact(db, {
     artifactId,
     runId,
@@ -94,7 +97,7 @@ async function ingestSourceTarget(
     lastModified: fetched.headers['last-modified'] ?? null,
     fetchedAt: fetched.fetchedAt,
     bodyHash,
-    bodyText: truncated ? fetched.bodyText.slice(0, 100_000) : fetched.bodyText,
+    bodyText: fetched.bodyText.slice(0, ARTIFACT_EXCERPT_CHARS),
     truncated,
     headers: fetched.headers,
   });
